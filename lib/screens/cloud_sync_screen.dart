@@ -13,7 +13,7 @@ class CloudSyncScreen extends StatefulWidget {
 
 class _CloudSyncScreenState extends State<CloudSyncScreen>
     with SingleTickerProviderStateMixin {
-  final FirebaseService _firebaseService = Get.find<FirebaseService>();
+  FirebaseService? _firebaseService;
   late TabController _tabController;
 
   final _signInEmailController = TextEditingController();
@@ -30,6 +30,13 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
   @override
   void initState() {
     super.initState();
+    // Try to get FirebaseService, but handle if it's not available
+    try {
+      _firebaseService = Get.find<FirebaseService>();
+    } catch (e) {
+      print('FirebaseService not available: $e');
+      _firebaseService = null;
+    }
     _tabController = TabController(length: 2, vsync: this);
   }
 
@@ -46,6 +53,8 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
   }
 
   Future<void> _handleSignIn() async {
+    if (_firebaseService == null) return;
+    
     if (_signInEmailController.text.isEmpty ||
         _signInPasswordController.text.isEmpty) {
       Get.snackbar(
@@ -57,7 +66,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
       return;
     }
 
-    final result = await _firebaseService.signIn(
+    final result = await _firebaseService!.signIn(
       email: _signInEmailController.text.trim(),
       password: _signInPasswordController.text,
     );
@@ -166,7 +175,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
       return;
     }
 
-    final result = await _firebaseService.signUp(
+    final result = await _firebaseService!.signUp(
       email: _signUpEmailController.text.trim(),
       password: _signUpPasswordController.text,
       name: _signUpNameController.text.trim(),
@@ -294,7 +303,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
   }
 
   Future<void> _handleSync() async {
-    final result = await _firebaseService.syncData();
+    final result = await _firebaseService!.syncData();
 
     if (result['success']) {
       // Refresh ExpenseController to show updated data
@@ -323,7 +332,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
   }
 
   Future<void> _handleUpload() async {
-    final result = await _firebaseService.uploadToCloud();
+    final result = await _firebaseService!.uploadToCloud();
 
     if (result['success']) {
       Get.snackbar(
@@ -365,7 +374,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
 
     if (confirm != true) return;
 
-    final result = await _firebaseService.downloadFromCloud();
+    final result = await _firebaseService!.downloadFromCloud();
 
     if (result['success']) {
       // Refresh ExpenseController to show updated data
@@ -393,7 +402,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
   }
 
   Future<void> _handleSignOut() async {
-    await _firebaseService.signOut();
+    await _firebaseService!.signOut();
     Get.snackbar(
       'Success',
       'Signed out successfully',
@@ -418,39 +427,92 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
           ),
         ],
       ),
-      body: Obx(() {
-        final user = _firebaseService.currentUser.value;
+      body: _firebaseService == null
+          ? _buildFirebaseUnavailableMessage()
+          : Obx(() {
+              final user = _firebaseService!.currentUser.value;
 
-        if (user == null) {
-          // Show login/signup screen
-          return Column(
-            children: [
-              Container(
-                color: Theme.of(context).primaryColor,
-                child: TabBar(
-                  controller: _tabController,
-                  labelColor: Colors.white,
-                  unselectedLabelColor: Colors.white70,
-                  indicatorColor: Colors.white,
-                  tabs: const [
-                    Tab(text: 'Sign In'),
-                    Tab(text: 'Sign Up'),
+              if (user == null) {
+                // Show login/signup screen
+                return Column(
+                  children: [
+                    Container(
+                      color: Theme.of(context).primaryColor,
+                      child: TabBar(
+                        controller: _tabController,
+                        labelColor: Colors.white,
+                        unselectedLabelColor: Colors.white70,
+                        indicatorColor: Colors.white,
+                        tabs: const [
+                          Tab(text: 'Sign In'),
+                          Tab(text: 'Sign Up'),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: [_buildSignInTab(), _buildSignUpTab()],
+                      ),
+                    ),
                   ],
+                );
+              } else {
+                // Show sync options
+                return _buildSyncOptions(user);
+              }
+            }),
+    );
+  }
+
+  Widget _buildFirebaseUnavailableMessage() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.cloud_off,
+              size: 80,
+              color: Colors.grey[400],
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'Cloud Sync Not Available',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[700],
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Firebase is not configured for this platform (iOS).\n\n'
+              'To enable cloud sync, the app needs proper Firebase configuration.\n\n'
+              'Please contact the app developer for Firebase setup.',
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.grey[600],
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Go Back'),
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 16,
                 ),
               ),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [_buildSignInTab(), _buildSignUpTab()],
-                ),
-              ),
-            ],
-          );
-        } else {
-          // Show sync options
-          return _buildSyncOptions(user);
-        }
-      }),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -511,13 +573,13 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
           const SizedBox(height: 16),
           Obx(
             () => ElevatedButton(
-              onPressed: _firebaseService.isLoading.value
+              onPressed: _firebaseService!.isLoading.value
                   ? null
                   : _handleSignIn,
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              child: _firebaseService.isLoading.value
+              child: _firebaseService!.isLoading.value
                   ? const SizedBox(
                       height: 20,
                       width: 20,
@@ -616,13 +678,13 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
           const SizedBox(height: 24),
           Obx(
             () => ElevatedButton(
-              onPressed: _firebaseService.isLoading.value
+              onPressed: _firebaseService!.isLoading.value
                   ? null
                   : _handleSignUp,
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              child: _firebaseService.isLoading.value
+              child: _firebaseService!.isLoading.value
                   ? const SizedBox(
                       height: 20,
                       width: 20,
@@ -675,7 +737,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
                   const SizedBox(height: 16),
                   Obx(
                     () => Text(
-                      'Last Sync: ${_firebaseService.lastSyncTime.value.isEmpty ? "Never" : _firebaseService.lastSyncTime.value.split('.')[0]}',
+                      'Last Sync: ${_firebaseService!.lastSyncTime.value.isEmpty ? "Never" : _firebaseService!.lastSyncTime.value.split('.')[0]}',
                       style: TextStyle(color: Colors.grey[600], fontSize: 12),
                     ),
                   ),
@@ -694,9 +756,9 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
                   subtitle: const Text(
                     'Automatically sync when you add/edit expenses',
                   ),
-                  value: _firebaseService.autoSyncEnabled.value,
+                  value: _firebaseService!.autoSyncEnabled.value,
                   onChanged: (value) {
-                    _firebaseService.autoSyncEnabled.value = value;
+                    _firebaseService!.autoSyncEnabled.value = value;
                   },
                 ),
                 const Divider(height: 1),
@@ -706,9 +768,9 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
                     subtitle: const Text(
                       'Automatically sync changes from other devices',
                     ),
-                    value: _firebaseService.realtimeSyncEnabled.value,
+                    value: _firebaseService!.realtimeSyncEnabled.value,
                     onChanged: (value) {
-                      _firebaseService.toggleRealtimeSync(value);
+                      _firebaseService!.toggleRealtimeSync(value);
                       
                       Get.snackbar(
                         value ? 'Enabled' : 'Disabled',
@@ -739,7 +801,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
               icon: Icons.sync,
               title: 'Sync Now',
               subtitle: 'Two-way sync between local and cloud',
-              onPressed: _firebaseService.isSyncing.value ? null : _handleSync,
+              onPressed: _firebaseService!.isSyncing.value ? null : _handleSync,
               color: Colors.blue,
             ),
           ),
@@ -749,7 +811,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
               icon: Icons.cloud_upload,
               title: 'Upload to Cloud',
               subtitle: 'Upload all local data to cloud',
-              onPressed: _firebaseService.isSyncing.value
+              onPressed: _firebaseService!.isSyncing.value
                   ? null
                   : _handleUpload,
               color: Colors.green,
@@ -761,7 +823,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
               icon: Icons.cloud_download,
               title: 'Download from Cloud',
               subtitle: 'Replace local data with cloud data',
-              onPressed: _firebaseService.isSyncing.value
+              onPressed: _firebaseService!.isSyncing.value
                   ? null
                   : _handleDownload,
               color: Colors.orange,
@@ -772,7 +834,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
 
           // Cloud stats
           FutureBuilder<Map<String, dynamic>>(
-            future: _firebaseService.getCloudStats(),
+            future: _firebaseService!.getCloudStats(),
             builder: (context, snapshot) {
               if (!snapshot.hasData) {
                 return const Card(
@@ -848,7 +910,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
 
           // Syncing indicator
           Obx(
-            () => _firebaseService.isSyncing.value
+            () => _firebaseService!.isSyncing.value
                 ? const Card(
                     color: Colors.blue,
                     child: Padding(
@@ -911,7 +973,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen>
           ElevatedButton(
             onPressed: () async {
               Get.back();
-              final result = await _firebaseService.resetPassword(
+              final result = await _firebaseService!.resetPassword(
                 emailController.text.trim(),
               );
 

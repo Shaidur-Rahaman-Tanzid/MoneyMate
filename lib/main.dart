@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:get/get.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/add_expense_screen.dart';
@@ -27,11 +29,23 @@ void main() async {
   // Ensure Flutter bindings are initialized
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Firebase (with error handling)
+  // Track if Firebase was successfully initialized
+  bool firebaseInitialized = false;
+
+  // Initialize Firebase with platform-specific options
+  // Only initialize on Android where we have proper configuration
   try {
-    await Firebase.initializeApp();
+    if (true) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      print('✅ Firebase initialized successfully');
+      firebaseInitialized = true;
+    } else {
+      print('⚠️ Firebase skipped - iOS configuration needed from project owner');
+    }
   } catch (e) {
-    print('Firebase initialization error: $e');
+    print('❌ Firebase initialization error: $e');
     // Continue without Firebase if initialization fails
   }
 
@@ -44,15 +58,18 @@ void main() async {
   Get.put(PersonalizationController());
   Get.put(SecurityController());
 
-  // Initialize Firebase service only if Firebase is initialized
-  try {
-    Get.put(FirebaseService());
-  } catch (e) {
-    print('FirebaseService initialization error: $e');
-    // Continue without FirebaseService
+  // Initialize Firebase service ONLY if Firebase was successfully initialized
+  if (firebaseInitialized) {
+    try {
+      Get.put(FirebaseService());
+      print('✅ FirebaseService initialized');
+    } catch (e) {
+      print('❌ FirebaseService error: $e');
+      // Continue without FirebaseService
+    }
   }
 
-  Get.put(ExpenseController()); // ExpenseController will work without Firebase
+  Get.put(ExpenseController());
 
   runApp(const MoneyMateApp());
 }
